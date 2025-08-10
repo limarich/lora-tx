@@ -1,4 +1,3 @@
-
 cmake_minimum_required(VERSION 3.13)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
@@ -9,7 +8,7 @@ project(lora-tx C CXX ASM)
 pico_sdk_init()
 
 include_directories( ${CMAKE_SOURCE_DIR}/lib ) # Inclui os files .h na pasta lib
-add_executable(${PROJECT_NAME} lora-tx.c  lib/imu.c lib/aht20.c)
+add_executable(${PROJECT_NAME} lora-tx.c lib/imu.c lib/aht20.c lib/lora_registers.h lib/rm95.c)
 
 pico_set_program_name(${PROJECT_NAME} "lora-tx")
 pico_set_program_version(${PROJECT_NAME} "0.1")
@@ -22,6 +21,8 @@ pico_enable_stdio_usb(${PROJECT_NAME} 1)
 target_link_libraries(${PROJECT_NAME}
         pico_stdlib
         hardware_i2c
+        hardware_gpio
+        hardware_spi
         )
 
 # Add the standard include files to the build

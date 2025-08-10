@@ -5,12 +5,18 @@
 #include <math.h>
 #include "imu.h"
 #include "aht20.h"
+#include "rm95.h"
 
 // I2C
 #define I2C_PORT_AHT20 i2c0
 #define I2C_PORT_IMU i2c0
 #define I2C_SDA 0
 #define I2C_SCL 1
+
+// LED
+#define LED_RED 13   // pino do led vermelho
+#define LED_BLUE 12  // pino do led azul
+#define LED_GREEN 11 // pino do led verde
 
 void i2c_setup(i2c_inst_t *i2c)
 {
@@ -21,9 +27,21 @@ void i2c_setup(i2c_inst_t *i2c)
     gpio_pull_up(I2C_SCL);
 }
 
+void led_setup(uint pin)
+{
+    gpio_init(pin);
+    gpio_set_dir(pin, GPIO_OUT);
+    gpio_put(pin, 0);
+}
+
 int main()
 {
     stdio_init_all();
+
+    // Inicializa os LEDs
+    led_setup(LED_RED);
+    led_setup(LED_BLUE);
+    led_setup(LED_GREEN);
 
     // Inicializa o IMU
     i2c_setup(I2C_PORT_IMU);
@@ -40,6 +58,26 @@ int main()
 
     AHT20_Data aht_data;
 
+    //  LoRa: init de HW + modem
+    if (!lora_hw_init())
+    {
+        gpio_put(LED_RED, 1);
+
+        printf("Falha HW LoRa\n");
+        while (1)
+            sleep_ms(1000);
+    }
+    // BW=125k, SF=7, CR=4/5, CRC on, potência mediana no PA_BOOST, preâmbulo 8, sync público 0x34
+    if (!lora_init_915(BANDWIDTH_125K, SPREADING_7, ERROR_CODING_4_5, true, PA_MED_BOOST, 8, 0x34))
+    {
+        gpio_put(LED_RED, 1);
+        gpio_put(LED_BLUE, 1);
+        printf("Falha init LoRa\n");
+        while (1)
+            sleep_ms(1000);
+    }
+
+    char msg[64];
     while (true)
     {
         imu_read(&imu); // Lê os dados do IMU
@@ -74,7 +112,15 @@ int main()
             printf("-=-=-=-=-=-=-=-=-=-=-=\n");
         }
 
+        int n = snprintf(msg, sizeof msg, "T=%.1fC H=%.1f%% ax=%.2f ay=%.2f az=%.2f",
+                         aht_data.temperature, aht_data.humidity, imu.accel[0], imu.accel[1], imu.accel[2]);
+
+        gpio_put(LED_GREEN, 1);
+        bool ok = lora_send_blocking((const uint8_t *)msg, (uint8_t)n, 2000); // TX e espera TxDone
+        printf("LoRa TX: %s | \"%s\"\n", ok ? "OK" : "ERRO/timeout", msg);
+
         printf("Lora TX running...\n");
-        sleep_ms(1000);
+        sleep_ms(100);
+        gpio_put(LED_GREEN, 0);
     }
 }
